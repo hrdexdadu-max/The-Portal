@@ -1,0 +1,15 @@
+{
+  "adminState": {
+    "users": ["admin@example.com"],
+    "blocked": []
+  },
+  "users": [
+    {
+      "id": 1,
+      "email": "admin@example.com",
+      "passwordHash": "$2b$08$47jMbeNnGxw50MCWfvfVrOBpVwG4tQ5skb3sp4qWrQsFdjNLziocK",
+      "role": "admin"
+    }
+  ],
+  "bookings": []
+}

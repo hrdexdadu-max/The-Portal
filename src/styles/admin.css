@@ -1,0 +1,123 @@
+.admin-panel {
+  background: white;
+  padding: 24px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.admin-panel h2 {
+  color: var(--primary);
+  margin-bottom: 24px;
+  font-size: 24px;
+}
+
+.admin-section {
+  margin-bottom: 32px;
+}
+
+.admin-section h3 {
+  color: var(--primary);
+  margin-bottom: 16px;
+  font-size: 18px;
+}
+
+.admin-section h4 {
+  color: var(--text);
+  margin-top: 20px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 24px;
+}
+
+.users-table th {
+  background: #f5f7fb;
+  padding: 12px;
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 2px solid var(--border);
+  color: var(--primary);
+}
+
+.users-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.users-table button {
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.3s;
+}
+
+.btn-block {
+  background: var(--danger);
+  color: white;
+  border: none;
+}
+
+.btn-block:hover {
+  background: #d32f2f;
+}
+
+.btn-disabled {
+  background: #ccc;
+  color: white;
+  border: none;
+  cursor: not-allowed;
+}
+
+.blocked-list {
+  display: grid;
+  gap: 8px;
+}
+
+.blocked-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  background: #ffebee;
+  border-radius: 4px;
+  border-left: 4px solid var(--danger);
+}
+
+.blocked-item span {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.btn-unblock {
+  background: var(--success);
+  color: white;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.3s;
+}
+
+.btn-unblock:hover {
+  background: #45a049;
+}
+
+@media (max-width: 768px) {
+  .users-table {
+    font-size: 14px;
+  }
+
+  .users-table button {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+}

@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Portal - Service Marketplace</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f5f7fb; }
+    header { background: #2b3a67; color: #fff; padding: 14px 20px; }
+    h1 { margin: 0; font-size: 26px; }
+    main { padding: 18px 20px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab-btn { border: 1px solid #2b3a67; background: #fff; color: #2b3a67; padding: 8px 12px; cursor: pointer; border-radius: 4px; }
+    .tab-btn.active { background: #2b3a67; color: #fff; }
+    .card { background: #fff; border: 1px solid #d8dde8; border-radius: 10px; padding:14px; margin-bottom: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-weight: 600; margin-bottom: 4px; }
+    .field input, .field select, .field textarea { width: 100%; padding: 8px; border:1px solid #ccc; border-radius:4px; }
+    .field.small input, .field.small select { width: 120px; display: inline-block; }
+    .btn { padding: 10px 18px; border: none; border-radius:4px; cursor:pointer; background:#2b3a67; color:#fff; }
+    .btn.secondary { background:#80879f; }
+    .provider-card { border:1px solid #2b3a67; border-radius:8px; background:#edf2ff; padding:12px; margin-top:12px; }
+    .result { margin-top: 14px; }
+    pre { background:#f1f3f8; padding:10px; border-radius:6px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <header><h1>The Portal - Service Marketplace</h1></header>
+  <main>
+    <section class="card" id="authPanel">
+      <h2>Authentication</h2>
+      <div id="loggedInInfo" style="display:none;"></div>
+      <div id="loginForm">
+        <div class="field"><label>Email</label><input id="authEmail" type="email" /></div>
+        <div class="field"><label>Password</label><input id="authPassword" type="password" /></div>
+        <div class="field"><label>Role (register only)</label><select id="authRole"><option value="customer" selected>Customer</option><option value="provider">Provider</option><option value="admin">Admin</option></select></div>
+        <button class="btn" onclick="login()">Login</button>
+        <button class="btn secondary" onclick="register()">Register</button>
+        <div class="result" id="authResult"></div>
+      </div>
+      <button class="btn" style="display:none;" id="logoutBtn" onclick="logout()">Logout</button>
+    </section>
+    <section class="card">
+      <h2>Home</h2>
+      <p>Select a top-level category to begin booking a service.</p>
+      <div id="categoryTabs" class="tabs"></div>
+      <div id="subcategoryTabs" class="tabs"></div>
+      <div id="formContainer"></div>
+      <div id="providerContainer"></div>
+    </section>
+    <section class="card" id="adminPanel" style="display:none;">
+      <h2>Admin Portal</h2>
+      <p>Admin can manage users and see booking stats.</p>
+      <div class="field"><label>User action</label>
+        <select id="adminAction"><option value="block">Block user</option><option value="unblock">Unblock user</option><option value="add">Add user</option><option value="remove">Remove user</option></select>
+      </div>
+      <div class="field"><label>Target user email</label><input id="adminUserEmail" type="email" placeholder="user@example.com"/></div>
+      <button class="btn" onclick="adminAction()">Apply</button>
+      <div class="result" id="adminResult"></div>
+    </section>
+  </main>
+  <script>
+    const categories = {
+      'General Store': {
+        subcategories: {
+          Grocery: {
+            items: [{name:'Rice', price:120}, {name:'Wheat', price:80}, {name:'Sugar', price:110}, {name:'Milk', price:75}],
+            fixedDeliveryCharge:150,
+            providerName:'General Grocery Provider', storeName:'General Mart', hasRiderCharges:false,
+          },
+          Accessories: {
+            items:[{name:'Charger',price:150},{name:'Headset',price:1200},{name:'Wallet',price:450},{name:'Belt',price:250}],
+            fixedDeliveryCharge:150,
+            providerName:'General Accessories Provider', storeName:'Accessory Hub', hasRiderCharges:true,
+            riderCharge:80,
+          }
+        }
+      },
+      'Book Store': {
+        subcategories:{
+          'Book Store': {
+            items:[{name:'Notebook',price:80},{name:'Pen',price:20},{name:'Textbook',price:450},{name:'Sketchbook',price:220}],
+            fixedDeliveryCharge:100,
+            providerName:'Book Spot', storeName:'Book Store', hasRiderCharges:true, riderCharge:70
+          }
+        }
+      },
+      House: {
+        subcategories:{
+          'Drinking Water': { items:[{name:'Aquafina',price:30},{name:'Nestle',price:32},{name:'Local',price:20}], sizes:['500ml','1L','1.5L','6L','16L'], fixedDeliveryCharge:150, providerName:'Water Service', storeName:'Drinking Water'},
+          'Gas Cylinder': { gasTypes:['LPG','LNG','CNG'], sizes:['1kg','2kg','3kg','4kg','5kg','10kg'], pricePerKg:60, fixedDeliveryCharge:150, providerName:'Gas Service', storeName:'Gas Cylinder'}
+        }
+      },
+      Rentals: {
+        subcategories:{
+          'Passenger Vehicle': { vehicles:['Bike','Rikshaw','Car','Van'], comforts:['AC','Non-AC'], baseFare:{Bike:100,Rikshaw:200,Car:450,Van:650}},
+          'Commercial Vehicle': { vehicles:['Mazsah','Loader','Truck','Trolley','Pickup'], baseFare:{Mazsah:800,Loader:950,Truck:1800,Trolley:650,Pickup:1250} },
+          'Property Residential': { propertyTypes:['Flat','House','Guest House','Hostel'], ratePerRoom:12000 },
+          'Property Commercial': { propertyTypes:['Office','School','Showroom','Warehouse','Coaching Centre','Shop'], ratePerRoom:18000 }
+        }
+      },
+      Health: {
+        subcategories:{
+          'Medical Store': { items:[{name:'Paracetamol',price:25},{name:'Cough Syrup',price:120},{name:'Bandage',price:55},{name:'Antibiotic',price:170}], fixedDeliveryCharge:150, providerName:'HealthPlus', storeName:'Medical Store'}
+        }
+      },
+      Workforce: {
+        subcategories:{
+          'Skilled': { roles:['Plumber','Electrician','AC Technician','Mason','Solar Technician','Carpenter','Painter'], baseRate:500 },
+          'Unskilled': { roles:['Cleaner','Gardener','Labour'], baseRate:300 }
+        }
+      }
+    };
+
+    const apiBase = '/api';
+    let adminState = { users: [], blocked: [] };
+    let bookings = [];
+    let currentUser = null;
+    let authToken = localStorage.getItem('portal_token') || null;
+
+    function setAuthToken(token) {
+      authToken = token;
+      if (token) {
+        localStorage.setItem('portal_token', token);
+      } else {
+        localStorage.removeItem('portal_token');
+      }
+    }
+
+    function setCurrentUser(user) {
+      currentUser = user;
+      const loggedInInfo = document.getElementById('loggedInInfo');
+      const loginForm = document.getElementById('loginForm');
+      const logoutBtn = document.getElementById('logoutBtn');
+      if (user && user.email) {
+        loggedInInfo.style.display = 'block';
+        loggedInInfo.innerHTML = `<strong>Logged in:</strong> ${user.email} (role: ${user.role})`;
+        loginForm.style.display = 'none';
+        logoutBtn.style.display = 'inline-block';
+      } else {
+        loggedInInfo.style.display = 'none';
+        loggedInInfo.innerHTML = '';
+        loginForm.style.display = 'block';
+        logoutBtn.style.display = 'none';
+      }
+      document.getElementById('adminPanel').style.display = (user && user.role === 'admin') ? 'block' : 'none';
+    }
+
+    async function apiGet(endpoint) {
+      const res = await fetch(apiBase + endpoint, {
+        headers: authToken ? { Authorization: 'Bearer ' + authToken } : {}
+      });
+      if (!res.ok) throw new Error(`GET ${endpoint} failed`);
+      return res.json();
+    }
+
+    async function apiPost(endpoint, payload) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = 'Bearer ' + authToken;
+      const res = await fetch(apiBase + endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `POST ${endpoint} failed`);
+      }
+      return res.json();
+    }
+
+    async function loadState() {
+      try {
+        categories = await apiGet('/categories');
+        adminState = await apiGet('/admin/users');
+        bookings = await apiGet('/bookings');
+        if (authToken) {
+          const me = await apiGet('/auth/me');
+          setCurrentUser(me.user);
+        } else {
+          setCurrentUser(null);
+        }
+      } catch (err) {
+        setCurrentUser(null);
+      }
+    }
+
+    async function login() {
+      const email = document.getElementById('authEmail').value;
+      const password = document.getElementById('authPassword').value;
+      try {
+        const res = await apiPost('/auth/login', { email, password });
+        setAuthToken(res.token);
+        setCurrentUser(res.user);
+        document.getElementById('authResult').innerText = 'Logged in successfully';
+        await loadState();
+      } catch (err) {
+        document.getElementById('authResult').innerText = 'Login failed: ' + err.message;
+      }
+    }
+
+    async function register() {
+      const email = document.getElementById('authEmail').value;
+      const password = document.getElementById('authPassword').value;
+      const role = document.getElementById('authRole').value;
+      try {
+        const res = await apiPost('/auth/register', { email, password, role });
+        document.getElementById('authResult').innerText = 'Registered: ' + res.email + '. Please login.';
+      } catch (err) {
+        document.getElementById('authResult').innerText = 'Register failed: ' + err.message;
+      }
+    }
+
+    function logout() {
+      setAuthToken(null);
+      setCurrentUser(null);
+      document.getElementById('authResult').innerText = 'Logged out';
+    }
+
+    async function submitBookingToServer(payload) {
+      const result = await apiPost('/bookings', payload);
+      return result;
+    }
+
+    function init() {
+      loadState().then(() => {
+        const catTabs = document.getElementById('categoryTabs');
+        catTabs.innerHTML = '';
+        Object.keys(categories).forEach((cat, idx) => {
+          const btn = document.createElement('button');
+          btn.className='tab-btn'+(idx===0?' active':'');
+          btn.innerText=cat;
+          btn.onclick=()=>selectCategory(cat,btn);
+          catTabs.appendChild(btn);
+        });
+        selectCategory(Object.keys(categories)[0]);
+        renderDashboard();
+      });
+    }
+
+    function selectCategory(category, btnEl) {
+      document.querySelectorAll('#categoryTabs .tab-btn').forEach(b=>b.classList.remove('active'));
+      if(btnEl) btnEl.classList.add('active');
+      const subTabs = document.getElementById('subcategoryTabs');
+      subTabs.innerHTML='';
+      const subcats = Object.keys(categories[category].subcategories);
+      subcats.forEach((sub, idx)=>{
+        const b=document.createElement('button'); b.className='tab-btn'+(idx===0?' active':''); b.innerText=sub; b.onclick=()=>selectSubcategory(category, sub,b);
+        subTabs.appendChild(b);
+      });
+      selectSubcategory(category, subcats[0]);
+    }
+
+    function selectSubcategory(category, subcategory, btnEl) {
+      document.querySelectorAll('#subcategoryTabs .tab-btn').forEach(b=>b.classList.remove('active'));
+      if(btnEl) btnEl.classList.add('active');
+      const config=categories[category].subcategories[subcategory];
+      renderForm(category, subcategory, config);
+    }
+
+    function renderForm(category, subcategory, config) {
+      const formContainer=document.getElementById('formContainer');
+      formContainer.innerHTML='';
+      const title=document.createElement('h3'); title.innerText=`${category} / ${subcategory}`; formContainer.appendChild(title);
+      const form=document.createElement('div');
+      form.innerHTML = `<div class='row'>`;
+      const fields=[];
+      if(config.items) {
+        fields.push(`<div class='field'><label>Item Name</label><select id='itemSelect'>${config.items.map(i=>`<option value='${i.name}' data-price='${i.price}'>${i.name}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field small'><label>Qty</label><input id='qtyInput' type='number' min='1' value='1'/></div>`);
+        fields.push(`<div class='field small'><label>Unit</label><input id='unitInput' type='text' value='pcs'/></div>`);
+        fields.push(`<div class='field small'><label>Price</label><input id='priceInput' type='number' value='${config.items[0].price}' readonly/></div>`);
+        fields.push(`<div class='field small'><label>Total</label><input id='totalInput' type='number' value='${config.items[0].price}' readonly/></div>`);
+      }
+      if(subcategory==='Drinking Water') {
+        fields.push(`<div class='field'><label>Brand</label><select id='waterBrand'>${config.items.map(i=>`<option value='${i.name}' data-price='${i.price}'>${i.name}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field'><label>Bottle Size</label><select id='waterSize'>${config.sizes.map(s=>`<option>${s}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field small'><label>Total Bottles</label><input id='waterQty' type='number' min='1' value='1'/></div>`);
+      }
+      if(subcategory==='Gas Cylinder') {
+        fields.push(`<div class='field'><label>Gas Type</label><select id='gasType'>${config.gasTypes.map(x=>`<option>${x}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field'><label>Cylinder Size</label><select id='gasSize'>${config.sizes.map(x=>`<option>${x}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field small'><label>Total Cylinders</label><input id='gasQty' type='number' min='1' value='1'/></div>`);
+      }
+      if(category==='Rentals' && (subcategory==='Passenger Vehicle' || subcategory==='Commercial Vehicle')) {
+        fields.push(`<div class='field'><label>Pick-Up (GPS)</label><input id='rentPickup' type='text' placeholder='Current location or GPS coords'/></div>`);
+        fields.push(`<div class='field'><label>Destination (GPS)</label><input id='rentDestination' type='text' placeholder='Destination'/></div>`);
+        fields.push(`<div class='field small'><label>Date</label><input id='rentDate' type='date'/></div>`);
+        fields.push(`<div class='field small'><label>Time</label><input id='rentTime' type='time'/></div>`);
+      }
+      if(category==='Rentals' && subcategory==='Passenger Vehicle') {
+        fields.push(`<div class='field'><label>Vehicle Type</label><select id='rentVehicle'>${config.vehicles.map(v=>`<option>${v}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field'><label>Service Type</label><select id='rentComfort'><option>AC</option><option>Non-AC</option></select></div>`);
+        fields.push(`<div class='field small'><label>Total Passengers</label><input id='rentPassengers' type='number' min='1' value='1'/></div>`);
+      }
+      if(category==='Rentals' && subcategory==='Commercial Vehicle') {
+        fields.push(`<div class='field'><label>Area</label><input id='rentArea' type='text'/></div>`);
+        fields.push(`<div class='field'><label>Loading Point</label><input id='loadingPoint' type='text'/></div>`);
+        fields.push(`<div class='field'><label>Un-Loading Point</label><input id='unloadingPoint' type='text'/></div>`);
+        fields.push(`<div class='field'><label>Type of Load</label><input id='loadType' type='text'/></div>`);
+        fields.push(`<div class='field'><label>Type of Vehicle</label><select id='commercialVehicle'>${config.vehicles.map(v=>`<option>${v}</option>`).join('')}</select></div>`);
+      }
+      if(category==='Rentals' && (subcategory==='Property Residential' || subcategory==='Property Commercial')) {
+        fields.push(`<div class='field'><label>Area</label><input id='propArea' type='text'/></div>`);
+        fields.push(`<div class='field'><label>Type of Property</label><select id='propType'>${config.propertyTypes.map(v=>`<option>${v}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field small'><label>Total Rooms</label><input id='propRooms' type='number' min='1' value='1'/></div>`);
+        fields.push(`<div class='field small'><label>Duration (months)</label><input id='propDuration' type='number' min='1' value='1'/></div>`);
+      }
+      if(category==='Workforce') {
+        fields.push(`<div class='field'><label>Role</label><select id='workRole'>${config.roles.map(v=>`<option>${v}</option>`).join('')}</select></div>`);
+        fields.push(`<div class='field small'><label>Hours</label><input id='workHours' type='number' min='1' value='1'/></div>`);
+      }
+
+      fields.push(`<div class='field'><label>Delivery Address</label><input id='deliveryAddress' type='text' placeholder='GPS current location'/></div>`);
+      fields.push(`<div class='field'><label>Booking Instructions</label><textarea id='bookingNotes' rows='2'></textarea></div>`);
+      form.innerHTML=fields.join('')+`<button class='btn' id='bookBtn'>Book Order</button><div id='confirmation'></div>`;
+      formContainer.appendChild(form);
+
+      const itemSelect=document.getElementById('itemSelect');
+      const qtyInput=document.getElementById('qtyInput');
+      if(itemSelect && qtyInput) {
+        itemSelect.addEventListener('change', updateItemTotal);
+        qtyInput.addEventListener('input', updateItemTotal);
+      }
+      const waterBrand=document.getElementById('waterBrand');
+      const waterQty=document.getElementById('waterQty');
+      if(waterBrand && waterQty) { waterBrand.addEventListener('change', updateWaterTotal); waterQty.addEventListener('input', updateWaterTotal); }
+
+      const bookBtn=document.getElementById('bookBtn');
+      bookBtn.onclick=()=>submitBooking(category, subcategory, config);
+      updateItemTotal();
+    }
+
+    function updateItemTotal() {
+      const itemSelect=document.getElementById('itemSelect');
+      const qtyInput=document.getElementById('qtyInput');
+      const priceInput=document.getElementById('priceInput');
+      const totalInput=document.getElementById('totalInput');
+      if(!itemSelect) return;
+      const price=Number(itemSelect.selectedOptions[0].dataset.price);
+      const qty=Number(qtyInput.value)||1;
+      priceInput.value=price;
+      totalInput.value=(price*qty).toFixed(2);
+    }
+
+    function updateWaterTotal() {
+      const waterBrand=document.getElementById('waterBrand');
+      const waterQty=document.getElementById('waterQty');
+      const profile=document.getElementById('confirmation');
+      if(!waterBrand) return;
+      const price=Number(waterBrand.selectedOptions[0].dataset.price);
+      const qty=Number(waterQty.value)||1;
+      profile.innerHTML=`<p>Current selection total: ${Number(price*qty).toFixed(2)}</p>`;
+    }
+
+    function submitBooking(category, subcategory, config) {
+      if (!currentUser) {
+        document.getElementById('confirmation').innerHTML = `<p style='color:red'>Please login to book.</p>`;
+        return;
+      }
+      let summary='';
+      let subtotal=0;
+      let providerCard='';
+      const deliveryAddress=document.getElementById('deliveryAddress').value || 'Not provided';
+      const notes=document.getElementById('bookingNotes').value || '';
+      if(config.items) {
+        const item=document.getElementById('itemSelect').value;
+        const price=Number(document.getElementById('priceInput').value);
+        const qty=Number(document.getElementById('qtyInput').value);
+        const unit=document.getElementById('unitInput').value;
+        const total=price*qty;
+        subtotal += total;
+        summary += `<li>${item} x${qty} (${unit}) @ ${price} each = ${total.toFixed(2)}</li>`;
+      }
+      if(subcategory==='Drinking Water') {
+        const brand=document.getElementById('waterBrand').value;
+        const size=document.getElementById('waterSize').value;
+        const qty=Number(document.getElementById('waterQty').value);
+        const itemPrice=Number(document.getElementById('waterBrand').selectedOptions[0].dataset.price);
+        const total=qty*itemPrice;
+        subtotal += total;
+        summary += `<li>${brand} ${size} x${qty} @ ${itemPrice} = ${total.toFixed(2)}</li>`;
+      }
+      if(subcategory==='Gas Cylinder') {
+        const gasType=document.getElementById('gasType').value;
+        const size=document.getElementById('gasSize').value;
+        const qty=Number(document.getElementById('gasQty').value);
+        const lkg=Number(size.replace('kg',''));
+        const pricePerKg=config.pricePerKg;
+        const total=qty * lkg * pricePerKg;
+        subtotal += total;
+        summary += `<li>${qty} x ${size} ${gasType} cylinders @ ${pricePerKg}/kg = ${total.toFixed(2)}</li>`;
+      }
+      if(category==='Rentals' && subcategory==='Passenger Vehicle') {
+        const vehicle=document.getElementById('rentVehicle').value;
+        const comfort=document.getElementById('rentComfort').value;
+        const passengers=Number(document.getElementById('rentPassengers').value);
+        const fare=config.baseFare[vehicle] || 0;
+        const total=fare + (comfort==='AC'?75:0); subtotal += total;
+        summary += `<li>${vehicle} (${comfort}) for ${passengers} pax = ${total.toFixed(2)}</li>`;
+      }
+      if(category==='Rentals' && subcategory==='Commercial Vehicle') {
+        const vehicle=document.getElementById('commercialVehicle').value;
+        const fare=config.baseFare[vehicle] || 0;
+        subtotal += fare;
+        summary += `<li>Commercial ${vehicle} booking = ${fare.toFixed(2)}</li>`;
+      }
+      if(category==='Rentals' && (subcategory==='Property Residential' || subcategory==='Property Commercial')) {
+        const rooms=Number(document.getElementById('propRooms').value);
+        const duration=Number(document.getElementById('propDuration').value);
+        const price=(category==='Rentals' && subcategory==='Property Residential') ? config.ratePerRoom : categories.Rentals.subcategories['Property Commercial'].ratePerRoom;
+        const total=rooms*duration*price;
+        subtotal+=total;
+        summary += `<li>${rooms} rooms for ${duration} months @ ${price}/month = ${total.toFixed(2)}</li>`;
+      }
+      if(category==='Workforce') {
+        const role=document.getElementById('workRole').value;
+        const hours=Number(document.getElementById('workHours').value);
+        const base=config.baseRate;
+        const total=hours*base;
+        subtotal += total;
+        summary += `<li>${role} ${hours}h @ ${base}/h = ${total.toFixed(2)}</li>`;
+      }
+
+      const deliveryChg = config.fixedDeliveryCharge || 0;
+      let riderChg = ((config.hasRiderCharges && config.riderCharge) ? config.riderCharge : 0);
+      if(subcategory==='Gas Cylinder') riderChg = 150 * (Number(document.getElementById('gasQty').value)||1);
+
+      const grandTotal = subtotal + deliveryChg + riderChg;
+      const providerName=config.providerName || (category+' provider');
+      const storeName=config.storeName || (subcategory+' store');
+
+      providerCard = `<div class='provider-card'>` +
+        `<strong>Provider:</strong> ${providerName}<br>` +
+        `<strong>Store:</strong> ${storeName}<br>` +
+        `<strong>Breakdown:</strong><ul>${summary || '<li>No item captured</li>'}</ul>` +
+        `<strong>Delivery charges:</strong> ${deliveryChg.toFixed(2)}<br>` +
+        (riderChg ? `<strong>Rider charges:</strong> ${riderChg.toFixed(2)}<br>` : '') +
+        `<strong>Net total:</strong> ${grandTotal.toFixed(2)}</div>`;
+
+      document.getElementById('providerContainer').innerHTML = providerCard;
+      const bookingPayload = { category, subcategory, deliveryAddress, notes, total:grandTotal, time:new Date().toISOString() };
+      submitBookingToServer(bookingPayload)
+        .then(savedBooking => {
+          bookings.push(savedBooking);
+          document.getElementById('confirmation').innerHTML = `<p><strong>Booking Confirmed!</strong> Total ${grandTotal.toFixed(2)}. <br>Payment Plan: full payment via e-wallet or card.</p>`;
+          renderDashboard();
+        })
+        .catch(err => {
+          document.getElementById('confirmation').innerHTML = `<p style='color:red'>Booking failed: ${err.message}</p>`;
+        });
+    }
+
+    function renderDashboard() {
+      const adminResult=document.getElementById('adminResult');
+      adminResult.innerHTML = `<p>Total bookings: ${bookings.length}</p><p>Users: ${adminState.users.join(', ')}</p><p>Blocked: ${adminState.blocked.join(', ')}</p><pre>${JSON.stringify(bookings.slice(-10), null, 2)}</pre>`;
+    }
+
+    async function adminAction() {
+      const action=document.getElementById('adminAction').value;
+      const email=document.getElementById('adminUserEmail').value;
+      if(!email) return alert('Email required');
+      try {
+        if(action==='add') {
+          adminState = await apiPost('/admin/users', { email });
+        } else if(action==='remove') {
+          const res = await fetch(apiBase + '/admin/users/' + encodeURIComponent(email), { method: 'DELETE', headers: { Authorization: 'Bearer ' + authToken }});
+          if (!res.ok) throw new Error('Failed remove');
+          adminState = await res.json();
+        } else if(action==='block') {
+          adminState = await apiPost('/admin/users/block', { email });
+        } else if(action==='unblock') {
+          adminState = await apiPost('/admin/users/unblock', { email });
+        }
+        document.getElementById('adminResult').innerHTML = `<p>Users: ${adminState.users.join(', ')}</p><p>Blocked: ${adminState.blocked.join(', ')}</p>`;
+        renderDashboard();
+      } catch (err) {
+        document.getElementById('adminResult').innerHTML = `<p style='color:red'>Action failed: ${err.message}</p>`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
