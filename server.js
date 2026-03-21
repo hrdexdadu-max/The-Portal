@@ -172,8 +172,12 @@ app.post('/api/admin/users/block', (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ error: 'Email required' });
   try {
-    db.prepare('INSERT OR IGNORE INTO admin_state (email, blockedUsers) VALUES (?, ?)').run(email, '[]');
-    const blocked = db.prepare('SELECT email FROM admin_state').all().map(b => b.email);
+    const adminState = db.prepare('SELECT blockedUsers FROM admin_state WHERE id = 1').get();
+    const blocked = adminState ? JSON.parse(adminState.blockedUsers || '[]') : [];
+    if (!blocked.includes(email)) {
+      blocked.push(email);
+      db.prepare('UPDATE admin_state SET blockedUsers = ? WHERE id = 1').run(JSON.stringify(blocked));
+    }
     const users = db.prepare('SELECT email FROM users').all().map(u => u.email);
     return res.json({ users, blocked });
   } catch (err) {
@@ -187,8 +191,10 @@ app.post('/api/admin/users/unblock', (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ error: 'Email required' });
   try {
-    db.prepare('DELETE FROM admin_state WHERE email = ?').run(email);
-    const blocked = db.prepare('SELECT email FROM admin_state').all().map(b => b.email);
+    const adminState = db.prepare('SELECT blockedUsers FROM admin_state WHERE id = 1').get();
+    let blocked = adminState ? JSON.parse(adminState.blockedUsers || '[]') : [];
+    blocked = blocked.filter(b => b !== email);
+    db.prepare('UPDATE admin_state SET blockedUsers = ? WHERE id = 1').run(JSON.stringify(blocked));
     const users = db.prepare('SELECT email FROM users').all().map(u => u.email);
     return res.json({ users, blocked });
   } catch (err) {
@@ -233,6 +239,26 @@ app.get('/api/auth/me', (req, res) => {
     return res.json({ user: decoded });
   } catch (err) {
     return res.status(401).json({ error: 'Invalid token' });
+  }
+});
+
+app.post('/api/provider/register', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: 'No token' });
+  let user;
+  try { user = jwt.verify(token, JWT_SECRET); } catch (err) { return res.status(401).json({ error: 'Invalid token' }); }
+  if (user.role !== 'provider') return res.status(403).json({ error: 'Only providers can register store' });
+  const { storeName, category } = req.body;
+  if (!storeName || !category) return res.status(400).json({ error: 'Store name and category required' });
+  try {
+    const existing = db.prepare('SELECT id FROM providers WHERE userId = ?').get(user.id);
+    if (existing) return res.status(400).json({ error: 'Provider store already exists' });
+    const result = db.prepare('INSERT INTO providers (userId, storeName, category, rating, totalEarnings) VALUES (?, ?, ?, ?, ?)').run(user.id, storeName, category, 0, 0);
+    const provider = db.prepare('SELECT * FROM providers WHERE id = ?').get(result.lastInsertRowid);
+    return res.json(provider);
+  } catch (err) {
+    return res.status(500).json({ error: 'Database error: ' + err.message });
   }
 });
 
@@ -293,12 +319,72 @@ app.post('/api/provider/bookings/:id/accept', (req, res) => {
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
     const booking = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    const earnings = booking.total * 0.2;
     const stmt = db.prepare(`
       INSERT INTO provider_bookings (bookingId, providerId, status, earnings, acceptedAt)
       VALUES (?, ?, 'accepted', ?, CURRENT_TIMESTAMP)
     `);
-    stmt.run(id, provider.id, booking.total * 0.2);
+    stmt.run(id, provider.id, earnings);
     db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run('accepted', id);
+    db.prepare('UPDATE providers SET totalEarnings = totalEarnings + ? WHERE id = ?').run(earnings, provider.id);
+    const updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+    return res.json(updated);
+  } catch (err) {
+    return res.status(500).json({ error: 'Database error: ' + err.message });
+  }
+});
+
+app.post('/api/bookings/:id/reject', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: 'No token' });
+  let user;
+  try { user = jwt.verify(token, JWT_SECRET); } catch (err) { return res.status(401).json({ error: 'Invalid token' }); }
+  const { id } = req.params;
+  try {
+    const booking = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run('rejected', id);
+    const updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+    return res.json(updated);
+  } catch (err) {
+    return res.status(500).json({ error: 'Database error: ' + err.message });
+  }
+});
+
+app.post('/api/bookings/:id/complete', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: 'No token' });
+  let user;
+  try { user = jwt.verify(token, JWT_SECRET); } catch (err) { return res.status(401).json({ error: 'Invalid token' }); }
+  const { id } = req.params;
+  try {
+    const booking = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (booking.status !== 'accepted') return res.status(400).json({ error: 'Only accepted bookings can be completed' });
+    db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run('completed', id);
+    const updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+    return res.json(updated);
+  } catch (err) {
+    return res.status(500).json({ error: 'Database error: ' + err.message });
+  }
+});
+
+app.post('/api/bookings/:id/rate', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: 'No token' });
+  let user;
+  try { user = jwt.verify(token, JWT_SECRET); } catch (err) { return res.status(401).json({ error: 'Invalid token' }); }
+  const { id } = req.params;
+  const { rating } = req.body;
+  if (rating < 1 || rating > 5) return res.status(400).json({ error: 'Rating must be 1-5' });
+  try {
+    const booking = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (booking.status !== 'completed') return res.status(400).json({ error: 'Only completed bookings can be rated' });
+    db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run('rated', id);
     const updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id);
     return res.json(updated);
   } catch (err) {

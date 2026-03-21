@@ -86,18 +86,44 @@ export default function Marketplace({ token, user }) {
 }
 
 function BookingForm({ category, config, token, onBookingComplete }) {
+  const [subcategory, setSubcategory] = useState(Object.keys(config.subcategories)[0]);
+  const [selectedItems, setSelectedItems] = useState({});
+  const [quantity, setQuantity] = useState({});
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [message, setMessage] = useState('');
 
+  function calculateTotal() {
+    const subConfig = config.subcategories[subcategory];
+    let total = 0;
+    if (subConfig.items) {
+      subConfig.items.forEach(item => {
+        if (selectedItems[item.name]) {
+          total += item.price * (quantity[item.name] || 1);
+        }
+      });
+    }
+    if (subConfig.fixedDeliveryCharge) {
+      total += subConfig.fixedDeliveryCharge;
+    }
+    if (subConfig.hasRiderCharges && subConfig.riderCharge) {
+      total += subConfig.riderCharge;
+    }
+    return total;
+  }
+
   async function handleSubmit() {
+    if (Object.keys(selectedItems).length === 0) {
+      setMessage('Please select at least one item');
+      return;
+    }
     try {
       const payload = {
         category,
-        subcategory: Object.keys(config.subcategories)[0],
+        subcategory,
         deliveryAddress: deliveryAddress || 'Not provided',
         notes,
-        total: 500 // Simplified for MVP
+        total: calculateTotal()
       };
       const res = await fetch('/api/bookings', {
         method: 'POST',
@@ -109,6 +135,9 @@ function BookingForm({ category, config, token, onBookingComplete }) {
       });
       if (res.ok) {
         setMessage('Booking created successfully!');
+        setSubcategory(Object.keys(config.subcategories)[0]);
+        setSelectedItems({});
+        setQuantity({});
         setDeliveryAddress('');
         setNotes('');
         onBookingComplete();
@@ -121,9 +150,47 @@ function BookingForm({ category, config, token, onBookingComplete }) {
     }
   }
 
+  const subConfig = config.subcategories[subcategory] || {};
+  const total = calculateTotal();
+
   return (
     <div className="booking-form">
       <h3>Book {category}</h3>
+      <div className="form-group">
+        <label>Service Type</label>
+        <select value={subcategory} onChange={e => setSubcategory(e.target.value)}>
+          {Object.keys(config.subcategories).map(sub => (
+            <option key={sub} value={sub}>{sub}</option>
+          ))}
+        </select>
+      </div>
+      {subConfig.items && (
+        <div className="form-group">
+          <label>Select Items</label>
+          <div className="items-list">
+            {subConfig.items.map(item => (
+              <div key={item.name} className="item-row">
+                <input
+                  type="checkbox"
+                  id={item.name}
+                  checked={selectedItems[item.name] || false}
+                  onChange={e => setSelectedItems({...selectedItems, [item.name]: e.target.checked})}
+                />
+                <label htmlFor={item.name}>{item.name} - Rs. {item.price}</label>
+                {selectedItems[item.name] && (
+                  <input
+                    type="number"
+                    min="1"
+                    value={quantity[item.name] || 1}
+                    onChange={e => setQuantity({...quantity, [item.name]: parseInt(e.target.value)})}
+                    className="qty-input"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="form-group">
         <label>Delivery Address</label>
         <input
@@ -140,6 +207,9 @@ function BookingForm({ category, config, token, onBookingComplete }) {
           onChange={e => setNotes(e.target.value)}
           placeholder="Additional instructions"
         />
+      </div>
+      <div className="price-summary">
+        <p><strong>Total: Rs. {total}</strong></p>
       </div>
       <button onClick={handleSubmit} className="btn-primary">Book Now</button>
       {message && <div className="message">{message}</div>}
