@@ -15,10 +15,6 @@ app.use(cors());
 app.use(bodyParser.json());
 // Serve React build in production
 app.use(express.static(path.join(__dirname, 'dist')));
-// Fallback for SPA (client-side routing)
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
-});
 
 function decodeToken(req) {
   const auth = req.headers.authorization || '';
@@ -205,13 +201,21 @@ app.post('/api/admin/users/unblock', (req, res) => {
 app.post('/api/auth/register', async (req, res) => {
   const { email, password, role = 'customer' } = req.body;
   if (!email || !password) return res.status(400).json({ error: 'Email + password required' });
+  if (!['customer', 'provider'].includes(role)) {
+    return res.status(403).json({ error: 'Invalid registration role' });
+  }
   try {
     const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
     if (existing) return res.status(400).json({ error: 'Email taken' });
     const passwordHash = bcrypt.hashSync(password, 8);
     const result = db.prepare('INSERT INTO users (email, passwordHash, role) VALUES (?, ?, ?)').run(email, passwordHash, role);
     const newUser = db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(result.lastInsertRowid);
-    return res.json(newUser);
+    const token = jwt.sign(
+      { id: newUser.id, email: newUser.email, role: newUser.role },
+      JWT_SECRET,
+      { expiresIn: '12h' }
+    );
+    return res.json({ token, user: newUser });
   } catch (err) {
     return res.status(500).json({ error: 'Database error: ' + err.message });
   }
@@ -223,6 +227,9 @@ app.post('/api/auth/login', async (req, res) => {
   try {
     const user = db.prepare('SELECT id, email, role, passwordHash FROM users WHERE email = ?').get(email);
     if (!user || !bcrypt.compareSync(password, user.passwordHash)) return res.status(401).json({ error: 'Invalid credentials' });
+    const adminState = db.prepare('SELECT blockedUsers FROM admin_state WHERE id = 1').get();
+    const blocked = adminState ? JSON.parse(adminState.blockedUsers || '[]') : [];
+    if (blocked.includes(email)) return res.status(403).json({ error: 'User is blocked' });
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '12h' });
     return res.json({ token, user: { id: user.id, email: user.email, role: user.role } });
   } catch (err) {
@@ -297,9 +304,15 @@ app.get('/api/provider/dashboard', (req, res) => {
       WHERE pb.providerId = ?
     `).all(provider.id);
     return res.json({
-      provider: { storeName: provider.storeName, rating: provider.rating, totalEarnings: provider.totalEarnings },
+      provider: {
+        storeName: provider.storeName,
+        category: provider.category,
+        rating: provider.rating,
+        totalEarnings: provider.totalEarnings
+      },
       availableBookings,
       acceptedBookings,
+      bookings: [...availableBookings, ...acceptedBookings],
       stats: { pending: availableBookings.length, accepted: acceptedBookings.length }
     });
   } catch (err) {
@@ -390,6 +403,14 @@ app.post('/api/bookings/:id/rate', (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: 'Database error: ' + err.message });
   }
+});
+
+// SPA fallback for client-side routes in production
+app.get('*', (req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'API route not found' });
+  }
+  return res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
 // Initialize database and start server

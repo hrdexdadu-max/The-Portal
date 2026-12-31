@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import '../styles/auth.css';
+import { apiUrl } from '../api';
 
 export default function AuthPanel({ onLogin }) {
   const [mode, setMode] = useState('login'); // login, register, or provider-setup
@@ -14,7 +15,7 @@ export default function AuthPanel({ onLogin }) {
 
   async function handleLogin() {
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
@@ -33,7 +34,7 @@ export default function AuthPanel({ onLogin }) {
 
   async function handleRegister() {
     try {
-      const res = await fetch('/api/auth/register', {
+      const res = await fetch(apiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, role })
@@ -42,7 +43,7 @@ export default function AuthPanel({ onLogin }) {
       if (res.ok) {
         if (role === 'provider') {
           setToken(data.token);
-          setUser(data);
+          setUser(data.user);
           setMode('provider-setup');
           setMessage('Now set up your provider store!');
         } else {
@@ -63,7 +64,7 @@ export default function AuthPanel({ onLogin }) {
       return;
     }
     try {
-      const res = await fetch('/api/provider/register', {
+      const res = await fetch(apiUrl('/api/provider/register'), {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

@@ -1,17 +1,19 @@
+FROM node:18-alpine AS build
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+
 FROM node:18-alpine
 
 WORKDIR /app
-
-# Install dependencies
+ENV NODE_ENV=production
 COPY package*.json ./
-RUN npm install --production
+RUN npm install --omit=dev
+COPY server.js database.js ./
+COPY --from=build /app/dist ./dist
 
-# Copy application files
-COPY server.js .
-COPY database.js .
-
-# Expose port
 EXPOSE 3000
-
-# Start application
 CMD ["npm", "start"]

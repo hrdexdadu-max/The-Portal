@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import '../styles/admin.css';
+import { apiUrl } from '../api';
 
 export default function AdminPanel({ token, user }) {
   const [users, setUsers] = useState([]);
@@ -13,7 +14,7 @@ export default function AdminPanel({ token, user }) {
 
   async function loadAdminData() {
     try {
-      const res = await fetch('/api/admin/users', {
+      const res = await fetch(apiUrl('/api/admin/users'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -27,7 +28,7 @@ export default function AdminPanel({ token, user }) {
 
   async function blockUser(email) {
     try {
-      const res = await fetch('/api/admin/users/block', {
+      const res = await fetch(apiUrl('/api/admin/users/block'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -47,7 +48,7 @@ export default function AdminPanel({ token, user }) {
 
   async function unblockUser(email) {
     try {
-      const res = await fetch('/api/admin/users/unblock', {
+      const res = await fetch(apiUrl('/api/admin/users/unblock'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -82,7 +83,7 @@ export default function AdminPanel({ token, user }) {
           <button 
             onClick={async () => {
               try {
-                const res = await fetch('/api/admin/users', {
+                const res = await fetch(apiUrl('/api/admin/users'), {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',

@@ -3,6 +3,7 @@ import AuthPanel from './components/AuthPanel';
 import Marketplace from './components/Marketplace';
 import ProviderDashboard from './components/ProviderDashboard';
 import AdminPanel from './components/AdminPanel';
+import { apiUrl } from './api';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -17,7 +18,7 @@ export default function App() {
 
   async function verifyToken() {
     try {
-      const res = await fetch('/api/auth/me', {
+      const res = await fetch(apiUrl('/api/auth/me'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
