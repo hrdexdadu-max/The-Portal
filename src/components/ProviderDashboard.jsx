@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import '../styles/provider.css';
+import { apiUrl } from '../api';
 
 export default function ProviderDashboard({ token, user }) {
   const [provider, setProvider] = useState(null);
@@ -12,7 +13,7 @@ export default function ProviderDashboard({ token, user }) {
 
   async function loadProviderData() {
     try {
-      const res = await fetch('/api/provider/dashboard', {
+      const res = await fetch(apiUrl('/api/provider/dashboard'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -28,7 +29,7 @@ export default function ProviderDashboard({ token, user }) {
 
   async function acceptBooking(bookingId) {
     try {
-      const res = await fetch(`/api/provider/bookings/${bookingId}/accept`, {
+      const res = await fetch(apiUrl(`/api/provider/bookings/${bookingId}/accept`), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
       });

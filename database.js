@@ -1,6 +1,6 @@
 const Database = require('better-sqlite3');
 const path = require('path');
-const fs = require('fs');
+const bcrypt = require('bcryptjs');
 
 const dbPath = path.resolve(__dirname, 'portal.db');
 const db = new Database(dbPath);
@@ -70,6 +70,16 @@ function initDatabase() {
   const adminCheck = db.prepare('SELECT * FROM admin_state WHERE id = 1').get();
   if (!adminCheck) {
     db.prepare('INSERT INTO admin_state (id, blockedUsers) VALUES (1, ?)').run('[]');
+  }
+
+  const admin = db.prepare('SELECT id FROM users WHERE email = ?').get('admin@example.com');
+  if (!admin) {
+    const passwordHash = bcrypt.hashSync('admin123', 8);
+    db.prepare('INSERT INTO users (email, passwordHash, role) VALUES (?, ?, ?)').run(
+      'admin@example.com',
+      passwordHash,
+      'admin'
+    );
   }
 
   console.log('Database initialized');

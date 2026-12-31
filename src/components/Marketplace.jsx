@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import '../styles/marketplace.css';
+import { apiUrl } from '../api';
 
 export default function Marketplace({ token, user }) {
   const [categories, setCategories] = useState({});
@@ -13,7 +14,7 @@ export default function Marketplace({ token, user }) {
 
   async function loadCategories() {
     try {
-      const res = await fetch('/api/categories');
+      const res = await fetch(apiUrl('/api/categories'));
       const data = await res.json();
       setCategories(data);
       if (Object.keys(data).length > 0) {
@@ -26,7 +27,7 @@ export default function Marketplace({ token, user }) {
 
   async function loadBookings() {
     try {
-      const res = await fetch('/api/bookings', {
+      const res = await fetch(apiUrl('/api/bookings'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -93,6 +94,13 @@ function BookingForm({ category, config, token, onBookingComplete }) {
   const [notes, setNotes] = useState('');
   const [message, setMessage] = useState('');
 
+  useEffect(() => {
+    setSubcategory(Object.keys(config.subcategories)[0]);
+    setSelectedItems({});
+    setQuantity({});
+    setMessage('');
+  }, [category, config]);
+
   function calculateTotal() {
     const subConfig = config.subcategories[subcategory];
     let total = 0;
@@ -113,7 +121,7 @@ function BookingForm({ category, config, token, onBookingComplete }) {
   }
 
   async function handleSubmit() {
-    if (Object.keys(selectedItems).length === 0) {
+    if (subConfig.items && Object.keys(selectedItems).length === 0) {
       setMessage('Please select at least one item');
       return;
     }
@@ -125,7 +133,7 @@ function BookingForm({ category, config, token, onBookingComplete }) {
         notes,
         total: calculateTotal()
       };
-      const res = await fetch('/api/bookings', {
+      const res = await fetch(apiUrl('/api/bookings'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
